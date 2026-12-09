@@ -243,6 +243,8 @@ Run these commands from the project root in Git Bash. Keep
 - **`v1-guard-ready`** — tested security guard implementation plus a
   standalone project archive under `snapshots/v1-guard-ready/`. The final
   baseline health check passed with `14 passed, 0 failed`.
+- **`v2-ui-ready`** — offline local operator dashboard plus a standalone
+  project archive under `snapshots/v2-ui-ready/`.
 
 Inspect the files stored at either milestone with Git:
 
@@ -252,6 +254,8 @@ git ls-tree -r --name-only v0-baseline
 git show v0-baseline:sre-lab-tutorial/kind_config.yaml
 git ls-tree -r --name-only v1-guard-ready
 git show v1-guard-ready:security_guard/guard_cli.py
+git ls-tree -r --name-only v2-ui-ready
+git show v2-ui-ready:security_guard/ui_server.py
 ```
 
 ## Publish to Georgia Tech GitHub
@@ -263,7 +267,7 @@ tags. Replace the placeholders with your account and repository name:
 ```bash
 git remote add origin https://github.gatech.edu/<GT_USERNAME>/<REPO_NAME>.git
 git push -u origin master
-git push origin v0-baseline v1-guard-ready
+git push origin v0-baseline v1-guard-ready v2-ui-ready
 ```
 
 Verify the remote before pushing:
