@@ -57,6 +57,10 @@ This extension adds:
 - [`security_guard/guard_cli.py`](security_guard/guard_cli.py) —
   `audit`, `zero-trust [apply|clean]`, `drill --incident 1|2|3|4|all`, and
   `remediate` command implementation.
+- [`security_guard/ui_server.py`](security_guard/ui_server.py) and
+  [`security_guard/ui/index.html`](security_guard/ui/index.html) — a
+  standard-library local web server and offline, dependency-free dashboard
+  that dispatches the same guard CLI actions.
 - [`security_guard/policies/zero-trust.yaml`](security_guard/policies/zero-trust.yaml) —
   default deny and explicit DNS, Nginx, and Redis allowlist NetworkPolicies.
 - [`security_guard/README.md`](security_guard/README.md) — concise CLI usage
@@ -210,7 +214,20 @@ Run these commands from the project root in Git Bash. Keep
    the incident applied. `remediate` restores the healthy manifests, removes
    the incident NetworkPolicy and broken DNS pod, removes guard-managed
    policies, and audits the result.
-8. **Remove the local cluster when finished (optional):**
+8. **Launch the local web dashboard (optional):**
+
+   From the project root, start the standard-library server in Git Bash:
+
+   ```bash
+   export MSYS_NO_PATHCONV=1
+   python security_guard/ui_server.py
+   ```
+
+   Open `http://127.0.0.1:8765/` in your browser. The page loads an audit and
+   provides the same audit, zero-trust, drill, and remediation actions as the
+   CLI. The server binds to loopback only; press `Ctrl+C` in its terminal when
+   finished.
+9. **Remove the local cluster when finished (optional):**
 
    ```bash
    kind delete cluster --name sre-lab

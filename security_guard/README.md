@@ -32,3 +32,21 @@ policies labeled `security-guard=true`.
 intentionally leaves its incident active. `remediate` removes the incident
 NetworkPolicy and broken DNS pod, removes guard-managed policies, reapplies the
 baseline manifests, and audits the restored baseline.
+
+## Local web dashboard
+
+The offline, dependency-free dashboard delegates every operation to this same
+CLI; it does not duplicate policy or diagnostic logic. Start it from the
+project root in Git Bash:
+
+```bash
+export MSYS_NO_PATHCONV=1
+python security_guard/ui_server.py
+```
+
+Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) in a browser. Use the
+header refresh button or the control panel to audit, apply/clean zero-trust
+policies, drill incidents, and remediate. The dashboard shows the command,
+exit status, duration, and output, then derives its four layer cards from the
+CLI's existing output. The server accepts only predefined actions and binds
+to `127.0.0.1`; it is intended for local use. Stop it with `Ctrl+C`.
