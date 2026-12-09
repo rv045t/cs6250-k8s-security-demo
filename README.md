@@ -81,6 +81,17 @@ failures using Kubernetes resource state and in-cluster probes. Default-deny
 controls reduce unintended lateral access, while repeatable checks and
 remediation make the security posture easier to validate and recover.
 
+### Scope for the walkthrough
+
+The implementation operates at the Kubernetes API and workload-connectivity
+level: it inspects Pods, Services, Endpoints, DNS results, and
+NetworkPolicies, then probes application traffic. It does not instrument or
+directly inspect Linux network namespaces, veth pairs, packet captures with
+`tcpdump`, conntrack state, or Cilium's eBPF programs. In your own-voice
+walkthrough, explain conceptually how those lower layers support the
+Kubernetes networking behavior demonstrated here; do not imply that this CLI
+collects or verifies those internals.
+
 ## Prerequisites
 
 - Windows with Docker Desktop and its Linux-container engine running.
@@ -216,12 +227,14 @@ Run these commands from the project root in Git Bash. Keep
   standalone project archive under `snapshots/v1-guard-ready/`. The final
   baseline health check passed with `14 passed, 0 failed`.
 
-Inspect or restore source at either point with Git:
+Inspect the files stored at either milestone with Git:
 
 ```bash
 git tag --list
-git show v0-baseline
-git show v1-guard-ready
+git ls-tree -r --name-only v0-baseline
+git show v0-baseline:sre-lab-tutorial/kind_config.yaml
+git ls-tree -r --name-only v1-guard-ready
+git show v1-guard-ready:security_guard/guard_cli.py
 ```
 
 ## Publish to Georgia Tech GitHub
