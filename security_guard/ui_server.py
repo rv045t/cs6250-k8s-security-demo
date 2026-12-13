@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 UI_ROOT = Path(__file__).resolve().parent / "ui"
-CLI = Path(__file__).resolve().parent / "guard_cli.py"
+CLI = Path(__file__).resolve().parent / "cluster_security.py"
 HOST = "127.0.0.1"
 PORT = 8765
 MAX_REQUEST_BYTES = 4096
@@ -25,8 +25,8 @@ COMMAND_TIMEOUT_SECONDS = 300
 
 ACTION_ARGS: dict[str, tuple[str, ...]] = {
     "audit": ("audit",),
-    "zero-trust": ("zero-trust",),
-    "zero-trust-clean": ("zero-trust", "clean"),
+    "apply-rules": ("apply-rules",),
+    "clear-rules": ("clear-rules",),
     "incident-1": ("drill", "--incident", "1"),
     "incident-2": ("drill", "--incident", "2"),
     "incident-3": ("drill", "--incident", "3"),
@@ -38,15 +38,15 @@ ACTION_ARGS: dict[str, tuple[str, ...]] = {
 COMMAND_LOCK = threading.Lock()
 
 
-def command_display(command: list[str]) -> str:
-    if os.name == "nt":
-        return subprocess.list2cmdline(command)
+def command_display(args: tuple[str, ...]) -> str:
+    command = ["python", "security_guard/cluster_security.py", *args]
     return subprocess.list2cmdline(command)
 
 
 def run_action(action: str) -> dict[str, Any]:
     args = ACTION_ARGS[action]
     command = [sys.executable, str(CLI), *args]
+    displayed_command = ["python", "security_guard/cluster_security.py", *args]
     environment = os.environ.copy()
     environment["MSYS_NO_PATHCONV"] = "1"
     started = time.monotonic()
@@ -74,8 +74,8 @@ def run_action(action: str) -> dict[str, Any]:
                 stderr = stderr.decode("utf-8", errors="replace")
             return {
                 "action": action,
-                "command": command,
-                "command_display": command_display(command),
+                "command": displayed_command,
+                "command_display": command_display(args),
                 "exit_code": 124,
                 "duration_ms": elapsed_ms,
                 "stdout": stdout,
@@ -85,8 +85,8 @@ def run_action(action: str) -> dict[str, Any]:
 
     return {
         "action": action,
-        "command": command,
-        "command_display": command_display(command),
+        "command": displayed_command,
+        "command_display": command_display(args),
         "exit_code": result.returncode,
         "duration_ms": round((time.monotonic() - started) * 1000),
         "stdout": result.stdout,

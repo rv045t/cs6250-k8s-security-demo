@@ -43,6 +43,7 @@ INCIDENT_MANIFESTS = {
     "3": INCIDENTS / "incident-03-nginx-bad-image.yaml",
     "4": INCIDENTS / "incident-04-dns-wrong-config.yaml",
 }
+BASELINE_APP_NAMES = ("nginx", "redis", "redis-client", "netshoot")
 
 
 class GuardError(RuntimeError):
@@ -215,10 +216,36 @@ def audit() -> int:
         if pod.get("status", {}).get("phase") == "Running"
         and condition_is_true(pod, "Ready")
     ]
+    app_pods = [
+        pod
+        for pod in pods
+        if pod.get("metadata", {}).get("labels", {}).get("app") in BASELINE_APP_NAMES
+    ]
+    ready_app_pods = [
+        pod
+        for pod in app_pods
+        if pod.get("status", {}).get("phase") == "Running"
+        and condition_is_true(pod, "Ready")
+    ]
+    app_counts = {name: 0 for name in BASELINE_APP_NAMES}
+    for pod in app_pods:
+        app_name = pod.get("metadata", {}).get("labels", {}).get("app")
+        if app_name in app_counts:
+            app_counts[app_name] += 1
+    app_summary = ", ".join(
+        f"{name} (x{count})" if count > 1 else name
+        for name, count in app_counts.items()
+        if count
+    ) or "no app pods found"
+    app_details = (
+        f"; apps: {len(ready_app_pods)}/{len(app_pods)} Running and Ready; "
+        f"{app_summary}"
+    )
+    pod_details = f"pods: {len(ready_pods)}/{len(pods)} Running and Ready{app_details}"
     if pods and len(ready_pods) == len(pods):
-        results.pass_(f"pods: {len(ready_pods)}/{len(pods)} Running and Ready")
+        results.pass_(pod_details)
     else:
-        results.fail(f"pods: {len(ready_pods)}/{len(pods)} Running and Ready")
+        results.fail(pod_details)
 
     endpoints = kubectl_json("get", "endpoints", "-n", NAMESPACE).get("items", [])
     endpoint_counts = {
@@ -260,12 +287,23 @@ def audit() -> int:
     missing_controls = sorted(GUARD_POLICY_NAMES - active_policies)
     if not active_policies:
         results.warn(
-            "No NetworkPolicies are active; namespace traffic is open and unsegmented."
+            "Policy state: Access Rules Disabled; namespace is open/unsegmented."
         )
-    if missing_controls:
+    elif active_policies - GUARD_POLICY_NAMES:
         results.warn(
-            "Missing zero-trust controls: " + ", ".join(missing_controls)
+            "Policy state: policy incident active; non-managed NetworkPolicies are present."
         )
+    elif missing_controls:
+        results.warn(
+            "Policy state: OUT OF SYNC; required access rules are missing."
+        )
+    else:
+        results.pass_("Policy state: Access Rules Enabled; active and enforced.")
+    if missing_controls:
+        results.warn("Missing access rules: " + ", ".join(missing_controls))
+    unexpected_policies = sorted(active_policies - GUARD_POLICY_NAMES)
+    if unexpected_policies:
+        results.warn("Unexpected NetworkPolicies: " + ", ".join(unexpected_policies))
 
     if "sg-default-deny" in active_policies:
         report_probe(
@@ -286,21 +324,32 @@ def audit() -> int:
             )
     else:
         results.warn(
-            "An active non-guard NetworkPolicy may affect segmentation; "
-            "review it before relying on zero-trust controls."
+            "The required default-deny rule is not active; "
+            "unlisted traffic may remain reachable."
         )
 
     return results.summary()
 
 
-def verify_zero_trust() -> int:
+def verify_access_rules() -> int:
     results = Results()
     active = policy_names()
     missing = sorted(GUARD_POLICY_NAMES - active)
-    if missing:
-        results.fail("Required guard policies are missing: " + ", ".join(missing))
+    unexpected = sorted(active - GUARD_POLICY_NAMES)
+    if unexpected:
+        results.warn(
+            "Policy state: policy incident active; unexpected NetworkPolicies remain."
+        )
+    elif missing:
+        results.warn(
+            "Policy state: OUT OF SYNC; required access rules are missing."
+        )
     else:
-        results.pass_("all default-deny and allowlist policies are installed")
+        results.pass_("Policy state: Access Rules Enabled; active and enforced.")
+    if missing:
+        results.fail("Required access rules are missing: " + ", ".join(missing))
+    if unexpected:
+        results.warn("Unexpected NetworkPolicies: " + ", ".join(unexpected))
 
     report_probe(
         results,
@@ -349,13 +398,14 @@ def verify_zero_trust() -> int:
     return results.summary()
 
 
-def zero_trust_apply() -> int:
-    policy_file = POLICIES / "zero-trust.yaml"
+def apply_access_rules() -> int:
+    policy_file = POLICIES / "access-rules.yaml"
     apply_manifest(policy_file)
-    return verify_zero_trust()
+    print("Apply Access Rules: required NetworkPolicies applied.")
+    return verify_access_rules()
 
 
-def zero_trust_clean() -> int:
+def clear_access_rules() -> int:
     run_kubectl(
         "delete",
         "networkpolicy",
@@ -377,7 +427,13 @@ def zero_trust_clean() -> int:
         raise GuardError(
             "Failed to remove guard policies: " + ", ".join(sorted(guard_policies))
         )
-    print("Removed all NetworkPolicies managed by security_guard.")
+    print("Clear Access Rules: removed all guard-managed NetworkPolicies.")
+    if not remaining:
+        print(
+            "Policy state: Access Rules Disabled; namespace is open/unsegmented."
+        )
+    else:
+        print("Policy state: policy incident active; non-managed NetworkPolicies remain.")
     return 0
 
 
@@ -494,6 +550,11 @@ def drill(incident: str) -> int:
         path = INCIDENT_MANIFESTS[number]
         apply_manifest(path)
         print(f"[DRILL] Applied incident {number}: {path.name}")
+        if number == "2":
+            print(
+                "[WARN] Policy state: policy incident active; "
+                "incident NetworkPolicy is applied."
+            )
 
     diagnoses = {
         "1": incident_one_diagnosis,
@@ -504,8 +565,8 @@ def drill(incident: str) -> int:
     for number in selected:
         diagnoses[number]()
     print(
-        "[DRILL] Incident changes are still active. Run "
-        "`python security_guard/guard_cli.py remediate` to restore the baseline."
+        "[DRILL] Simulated failures remain active. Run the recovery step "
+        "to restore normal operations."
     )
     return 0
 
@@ -568,23 +629,40 @@ def remediate() -> int:
         "--timeout=180s",
         timeout=190,
     )
-    print("Incident and guard policies removed; baseline manifests restored.")
+    print("Simulated failures and guard policies cleared; normal operations restored.")
     return audit()
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Audit and exercise security controls in the local SRE lab."
+        description="Audit the SRE lab and manage its network access rules."
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("audit", help="check readiness, connectivity, and policy posture")
 
     zero_trust = commands.add_parser(
-        "zero-trust", help="apply the allowlist policies (default action)"
+        "zero-trust",
+        help="legacy alias for apply-rules; use 'clean' to clear access rules",
     )
     zero_trust_actions = zero_trust.add_subparsers(dest="zero_trust_action")
-    zero_trust_actions.add_parser("apply", help="apply and verify the policies")
-    zero_trust_actions.add_parser("clean", help="remove only guard-managed policies")
+    zero_trust_actions.add_parser(
+        "apply", help="legacy alias for apply-rules (Apply Access Rules)"
+    )
+    zero_trust_actions.add_parser(
+        "clean", help="legacy alias for clear-rules (Clear Access Rules)"
+    )
+    commands.add_parser(
+        "apply-rules", help="Apply Access Rules and verify the required policies"
+    )
+    commands.add_parser(
+        "clear-rules", help="Clear Access Rules managed by this guard"
+    )
+    commands.add_parser(
+        "enforce", help="legacy alias for apply-rules (Apply Access Rules)"
+    )
+    commands.add_parser(
+        "clear", help="legacy alias for clear-rules (Clear Access Rules)"
+    )
 
     incident_drill = commands.add_parser(
         "drill", help="apply and diagnose an incident manifest"
@@ -595,7 +673,9 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="incident number 1-4, or all",
     )
-    commands.add_parser("remediate", help="restore the healthy, unsegmented baseline")
+    commands.add_parser(
+        "remediate", help="restore normal operations after simulated failures"
+    )
     return parser
 
 
@@ -606,10 +686,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         ensure_lab_context()
         if args.command == "audit":
             return audit()
+        if args.command == "apply-rules":
+            return apply_access_rules()
+        if args.command == "clear-rules":
+            return clear_access_rules()
         if args.command == "zero-trust":
             if args.zero_trust_action == "clean":
-                return zero_trust_clean()
-            return zero_trust_apply()
+                return clear_access_rules()
+            return apply_access_rules()
+        if args.command == "enforce":
+            return apply_access_rules()
+        if args.command == "clear":
+            return clear_access_rules()
         if args.command == "drill":
             return drill(args.incident)
         if args.command == "remediate":

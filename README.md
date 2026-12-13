@@ -1,291 +1,112 @@
-# Kubernetes SRE Security & Incident Guard
+# CS 6250 Path #3: Kubernetes SRE & Networking Lab
 
-This CS 6250 extra-credit demo extends the Kubernetes SRE & Networking Lab
-with a command-line security audit, enforceable zero-trust network controls,
-and guided incident diagnosis and recovery. It uses a local three-node `kind`
-cluster, Kubernetes `NetworkPolicy` resources, and the lab's existing
-workloads and incident manifests.
+This project is a hands-on Site Reliability Engineering (SRE) and networking lab. It runs on a local Kubernetes cluster created with [`kind`](https://kind.sigs.k8s.io/). Cilium provides pod networking and enforces network policies. CoreDNS lets workloads find services by name, such as `nginx` and `redis`.
 
-> **Repository and sharing requirement:** Publish the code to Georgia Tech
-> GitHub (`github.gatech.edu`) for the intended Georgia Tech audience. Do not
-> push this code to public `github.com`. The assignment separately requires a
-> shareable demo video and a public Ed Discussion post.
+The cluster has one control-plane node named `sre-lab-control-plane` and two worker nodes. The control plane manages the cluster; the data plane carries the application's network traffic.
 
-## What this adds to the starter lab
+**Prerequisites & Setup:** Docker Desktop (Linux engine), `kind`, `kubectl`, Cilium CLI, Python, and Git Bash. See [Environment Setup and Lab Check](#environment-setup-and-lab-check).
 
-The starter provides a three-node `kind` cluster configuration, a setup
-script, Nginx and Redis workloads, a Redis client, a netshoot debug pod, and
-four intentionally broken incident manifests. Its setup script installs
-Cilium and deploys a healthy application baseline, but it does not audit
-network security, install a least-privilege application policy set, or
-automate incident diagnosis and recovery.
+## Control plane and data plane
 
-This extension adds:
+### Control plane
 
-- **A security guard CLI:** `security_guard/guard_cli.py` checks cluster and
-  workload readiness, service endpoints, DNS resolution, TCP reachability,
-  and whether namespace traffic is segmented. It safely limits operations to
-  the `kind-sre-lab` kubectl context.
-- **Zero-trust enforcement:** A namespace-wide ingress and egress default
-  deny, with explicit DNS, netshoot-to-Nginx, and Redis-client-to-Redis
-  allowlists. The CLI tests allowed and denied flows and can remove only
-  policies it manages.
-- **Multi-layer incident diagnosis and remediation:** The CLI applies the
-  starter's service-routing, NetworkPolicy, image/rollout, and DNS incidents;
-  reports the affected layer; and restores the baseline.
-- **Versioned, browsable milestones:** `v0-baseline` and `v1-guard-ready`
-  Git tags mark the starter and completed extension. Matching folders under
-  `snapshots/` are standalone file archives with no nested `.git` metadata.
+The **control plane** is Kubernetes' management system. It keeps track of the cluster's state and resources, including applications, Services, and NetworkPolicies. Its scheduler decides which node should run each workload. In this lab, the control-plane node is `sre-lab-control-plane`.
 
-## Navigate the implementation
+The dashboard's **CONTROL PLANE** badge marks the panel for actions that inspect or change this managed state. For example, applying access rules creates NetworkPolicy resources through Kubernetes.
 
-- [`sre-lab-tutorial/kind_config.yaml`](sre-lab-tutorial/kind_config.yaml) —
-  one control-plane node, two workers, Cilium-managed CNI, and the pod/service
-  CIDRs.
-- [`sre-lab-tutorial/scripts/setup.sh`](sre-lab-tutorial/scripts/setup.sh) —
-  creates the `sre-lab` kind cluster, installs Cilium, and deploys the
-  baseline workloads.
-- [`sre-lab-tutorial/scripts/check-lab.sh`](sre-lab-tutorial/scripts/check-lab.sh) —
-  validates the baseline cluster, workloads, services, and connectivity.
-- [`sre-lab-tutorial/manifests/`](sre-lab-tutorial/manifests/) —
-  namespace, Nginx frontend, Redis backend, Redis client, and netshoot debug
-  pod. `manifests/monitoring/` also contains resource-conscious
-  kube-prometheus-stack values; the baseline setup script does not install
-  that chart.
-- [`sre-lab-tutorial/manifests/incidents/`](sre-lab-tutorial/manifests/incidents/) —
-  the four supplied broken-state manifests used by the incident drills.
-- [`security_guard/guard_cli.py`](security_guard/guard_cli.py) —
-  `audit`, `zero-trust [apply|clean]`, `drill --incident 1|2|3|4|all`, and
-  `remediate` command implementation.
-- [`security_guard/ui_server.py`](security_guard/ui_server.py) and
-  [`security_guard/ui/index.html`](security_guard/ui/index.html) — a
-  standard-library local web server and offline, dependency-free dashboard
-  that dispatches the same guard CLI actions.
-- [`security_guard/policies/zero-trust.yaml`](security_guard/policies/zero-trust.yaml) —
-  default deny and explicit DNS, Nginx, and Redis allowlist NetworkPolicies.
-- [`security_guard/README.md`](security_guard/README.md) — concise CLI usage
-  and behavior details.
-- [`snapshots/v0-baseline/`](snapshots/v0-baseline/) and
-  [`snapshots/v1-guard-ready/`](snapshots/v1-guard-ready/) — standalone
-  milestone archives; the corresponding Git tags are `v0-baseline` and
-  `v1-guard-ready`.
+### Data plane
 
-## Background and motivation
+The **data plane** is where workloads run and their network traffic moves. In this lab it includes Cilium, CoreDNS, and these five application Pods in the `sre-lab` namespace:
 
-A service can be healthy in isolation and still be unreachable because of a
-bad Service port, missing endpoints, a network policy, or incorrect DNS.
-Troubleshooting those failures requires checking multiple layers instead of
-assuming every outage is an application bug.
+- **Two `nginx` Pods** serve the web frontend. The `nginx` Service gives them a shared address.
+- **`redis`** accepts connections on TCP port 6379.
+- **`redis-client`** runs `redis-cli PING` against `redis:6379` every five seconds and writes a timestamped success or failure to its container logs.
+- **`netshoot`** is a troubleshooting Pod with tools for checking DNS, ports, routes, and packets, including `nslookup`, `nc`, `traceroute`, and `tcpdump`.
 
-The starter lab is intentionally permissive so students can first establish
-connectivity and then investigate faults. This extension demonstrates the
-next operational step: segment traffic so each workload receives only the
-connections it needs, verify both permitted and denied paths, and diagnose
-failures using Kubernetes resource state and in-cluster probes. Default-deny
-controls reduce unintended lateral access, while repeatable checks and
-remediation make the security posture easier to validate and recover.
+CoreDNS translates Kubernetes service names into addresses. Cilium connects Pods and enforces the network rules. The dashboard's **DATA PLANE** badge highlights the live cluster, DNS, service, and traffic checks.
 
-### Scope for the walkthrough
+## Security guard and access rules
 
-The implementation operates at the Kubernetes API and workload-connectivity
-level: it inspects Pods, Services, Endpoints, DNS results, and
-NetworkPolicies, then probes application traffic. It does not instrument or
-directly inspect Linux network namespaces, veth pairs, packet captures with
-`tcpdump`, conntrack state, or Cilium's eBPF programs. In your own-voice
-walkthrough, explain conceptually how those lower layers support the
-Kubernetes networking behavior demonstrated here; do not imply that this CLI
-collects or verifies those internals.
+[`security_guard/policies/access-rules.yaml`](security_guard/policies/access-rules.yaml) describes the lab's intended network access:
 
-## Prerequisites
+- Deny incoming and outgoing traffic by default.
+- Allow DNS queries to CoreDNS.
+- Allow `netshoot` to reach `nginx` on TCP port 80.
+- Allow `redis-client` to reach `redis` on TCP port 6379.
 
-- Windows with Docker Desktop and its Linux-container engine running.
-- **Docker Desktop built-in Kubernetes disabled** to avoid a competing
-  cluster/context. The lab creates its own kind cluster.
-- Git Bash (the commands below use the Windows x86-64 CLI binaries), or a
-  separate WSL 2 Ubuntu environment with Linux-compatible `kind` and Cilium
-  CLI binaries installed.
-- Git, Python 3.10 or later, `docker`, and `kubectl`.
-- `kind` and the Cilium CLI on `PATH`.
-- Enough Docker Desktop resources to run a three-node cluster and pull the
-  workload images.
+[`security_guard/cluster_security.py`](security_guard/cluster_security.py) is the command-line guard. It checks cluster and application health, tests DNS and network reachability, runs **Apply Access Rules** or **Clear Access Rules**, diagnoses simulated incidents, and restores the normal setup. The dashboard calls this same program rather than duplicating its Kubernetes logic.
 
-### Install the CLIs in Git Bash on Windows
+## Incidents and recovery
 
-The lab scripts and guard CLI are run in Git Bash with path conversion
-disabled. In PowerShell, create a user-local binary directory and download the
-Windows x86-64 CLIs:
+Each incident creates a realistic symptom with a different underlying cause:
 
-```powershell
-New-Item -ItemType Directory -Force "$env:USERPROFILE\bin" | Out-Null
-curl.exe -fL https://kind.sigs.k8s.io/dl/v0.33.0/kind-windows-amd64 `
-  -o "$env:USERPROFILE\bin\kind.exe"
-curl.exe -fL https://github.com/cilium/cilium-cli/releases/download/v0.20.3/cilium-windows-amd64.zip `
-  -o "$env:TEMP\cilium-windows-amd64.zip"
-Expand-Archive -Force "$env:TEMP\cilium-windows-amd64.zip" "$env:TEMP\cilium-cli"
-Copy-Item "$env:TEMP\cilium-cli\cilium.exe" "$env:USERPROFILE\bin\cilium.exe"
-```
+| Incident | Simulated failure | What to investigate |
+| --- | --- | --- |
+| **Incident 1 - Service Port** | The `nginx` Service sends traffic to port 8080 instead of the port 80 used by the Nginx Pods. | Service configuration and endpoints |
+| **Incident 2 - Redis Policy Block** | A NetworkPolicy denies incoming traffic to Redis, blocking `redis-client`. | NetworkPolicy and allowed traffic |
+| **Incident 3 - Bad Image Rollout** | Nginx is given an invalid image tag, so replacement Pods cannot start. | Deployment image and Pod status |
+| **Incident 4 - DNS Config** | A diagnostic Pod uses node DNS instead of cluster DNS and cannot resolve service names. | Pod DNS settings and CoreDNS |
 
-In Git Bash, add that directory to `PATH` for the current shell and verify
-tools. The user's Git Bash may already include `~/bin` on `PATH`.
+An application error does not always mean the application itself is broken. A request can fail because of a Service port, a NetworkPolicy, a workload rollout, or DNS. Checking the application, Kubernetes resources, and network path together helps identify the actual layer causing the failure.
+
+Drills leave their simulated failure in place so you can inspect it. **Run Recovery & Restore Normal Operations** (or the `remediate` command) removes the incident changes, reapplies the baseline workloads, performs **Clear Access Rules** for guard-managed policies, and runs an audit.
+
+## Local dashboard
+
+[`security_guard/ui_server.py`](security_guard/ui_server.py) starts the local server. It serves [`security_guard/ui/index.html`](security_guard/ui/index.html), which displays the results returned by the guard.
+
+The dashboard shows:
+
+- **CURRENT POLICY STATUS** — whether the expected access rules are active.
+- **OUT OF SYNC** — the live policy state is missing required rules or otherwise does not match the expected access rules.
+- **APPS READY** — readiness of the lab's application workloads.
+- **CONTROL PLANE** and **DATA PLANE** badges — distinguish management actions from live workload, DNS, and traffic checks.
+- **Incident Diagnostics** — buttons for each individual incident.
+- **Run All Diagnostics** — applies and diagnoses all four simulated incidents.
+- **Run Recovery & Restore Normal Operations** — returns the lab to its healthy baseline.
+- **Output / Error** — shows the command that ran, its output or error, exit status, and duration.
+
+The dashboard is local-only and listens at `http://127.0.0.1:8765/`. Start the server from the repository root in Git Bash:
 
 ```bash
-export PATH="$HOME/bin:$PATH"
 export MSYS_NO_PATHCONV=1
-docker info
-kubectl version --client
-kind version
-cilium version --client
-python --version
+python security_guard/ui_server.py
 ```
 
-If using WSL 2 Ubuntu instead, install Linux builds of `kind` and `cilium` in
-that distribution and ensure Docker Desktop WSL integration is enabled for
-Ubuntu. Do not put Windows `.exe` binaries on the Linux `PATH`.
+Keep the terminal open while using the dashboard, then open the address above in your browser. Stop the server with `Ctrl+C`. In PowerShell, run `python .\security_guard\ui_server.py` from the repository root instead.
 
-Confirm Docker Desktop Kubernetes is disabled in Docker Desktop settings (or,
-where supported, run `docker desktop kubernetes status` from PowerShell). If
-it is enabled, turn it off before proceeding. The expected kubectl context
-after kind creates the lab is `kind-sre-lab`.
+## CLI commands and dashboard buttons
 
-## Run the demo from a fresh checkout
+Run these commands from the repository root. In Git Bash on Windows, set `MSYS_NO_PATHCONV=1` first:
 
-Run these commands from the project root in Git Bash. Keep
-`MSYS_NO_PATHCONV=1` set for the shell session.
+| Command | What it does | Matching dashboard button |
+| --- | --- | --- |
+| `python security_guard/cluster_security.py audit` | Checks cluster and workload readiness, Services, DNS, connectivity, and policy status. | **Refresh / Run Audit** or **Run Audit** |
+| `python security_guard/cluster_security.py apply-rules` | Applies and verifies the access rules. | **Apply Access Rules** |
+| `python security_guard/cluster_security.py clear-rules` | Removes only NetworkPolicies managed by this guard. | **Clear Access Rules** |
+| `python security_guard/cluster_security.py drill --incident 1` | Applies and diagnoses the Service Port failure. | **Incident 1 - Service Port** |
+| `python security_guard/cluster_security.py drill --incident 2` | Applies and diagnoses the Redis Policy Block. | **Incident 2 - Redis Policy Block** |
+| `python security_guard/cluster_security.py drill --incident 3` | Applies and diagnoses the Bad Image Rollout. | **Incident 3 - Bad Image Rollout** |
+| `python security_guard/cluster_security.py drill --incident 4` | Applies and diagnoses the DNS Config failure. | **Incident 4 - DNS Config** |
+| `python security_guard/cluster_security.py drill --incident all` | Applies and diagnoses all four incidents. | **Run All Diagnostics** |
+| `python security_guard/cluster_security.py remediate` | Restores the baseline and audits the result. | **Run Recovery & Restore Normal Operations** |
 
-1. **Start Docker Desktop** with the Linux-container engine running, verify
-   Docker Desktop Kubernetes is disabled, then check `docker info`,
-   `kubectl version --client`, `kind version`, and `cilium version --client`.
-2. **Create the cluster and deploy the baseline:**
+The older commands remain available as aliases: `enforce` and `zero-trust` (or `zero-trust apply`) run **Apply Access Rules**; `clear` and `zero-trust clean` run **Clear Access Rules**. The dashboard uses the primary `apply-rules` and `clear-rules` commands.
 
-   ```bash
-   export MSYS_NO_PATHCONV=1
-   bash ./sre-lab-tutorial/scripts/setup.sh
-   ```
+## Environment Setup and Lab Check
 
-   The script creates the `sre-lab` kind cluster, installs Cilium as the CNI,
-   and deploys Nginx (two replicas), Redis, `redis-client`, and `netshoot`.
-   The first run downloads container images and can take several minutes.
-3. **Verify the baseline:**
-
-   ```bash
-   bash ./sre-lab-tutorial/scripts/check-lab.sh
-   kubectl config current-context
-   kubectl get nodes
-   ```
-
-   Expect `14 passed, 0 failed`, three Ready nodes, and current context
-   `kind-sre-lab`.
-4. **Audit the baseline security posture:**
-
-   ```bash
-   python security_guard/guard_cli.py audit
-   ```
-
-   With the clean starter baseline, this reports health/connectivity checks
-   and warns that namespace traffic is open and zero-trust policies are not
-   installed.
-5. **Apply and verify zero-trust controls:**
-
-   ```bash
-   python security_guard/guard_cli.py zero-trust
-   ```
-
-   The command allows DNS to CoreDNS, `netshoot` to Nginx on TCP 80, and
-   `redis-client` to Redis on TCP 6379. It also checks that unlisted
-   `netshoot`-to-Redis and Redis-client-to-Nginx flows are blocked.
-6. **Return to the clean baseline before the starter health check or incident
-   drills:**
-
-   ```bash
-   python security_guard/guard_cli.py zero-trust clean
-   ```
-
-   `zero-trust clean` removes only NetworkPolicies labeled
-   `security-guard=true`. It does not remove other incident changes.
-7. **Drill an incident, inspect the diagnosis, then restore and verify:**
-
-   ```bash
-   python security_guard/guard_cli.py drill --incident 1
-   python security_guard/guard_cli.py remediate
-   bash ./sre-lab-tutorial/scripts/check-lab.sh
-   ```
-
-   Choose incident `1`, `2`, `3`, `4`, or `all`. A drill intentionally leaves
-   the incident applied. `remediate` restores the healthy manifests, removes
-   the incident NetworkPolicy and broken DNS pod, removes guard-managed
-   policies, and audits the result.
-8. **Launch the local web dashboard (optional):**
-
-   From the project root, start the standard-library server in Git Bash:
-
-   ```bash
-   export MSYS_NO_PATHCONV=1
-   python security_guard/ui_server.py
-   ```
-
-   Open `http://127.0.0.1:8765/` in your browser. The page loads an audit and
-   provides the same audit, zero-trust, drill, and remediation actions as the
-   CLI. The server binds to loopback only; press `Ctrl+C` in its terminal when
-   finished.
-9. **Remove the local cluster when finished (optional):**
-
-   ```bash
-   kind delete cluster --name sre-lab
-   ```
-
-   This permanently deletes the local lab cluster and its workloads. It does
-   not delete the source files or Git snapshots.
-
-## Milestones
-
-- **`v0-baseline`** — untouched starter code plus a standalone starter archive
-  under `snapshots/v0-baseline/`.
-- **`v1-guard-ready`** — tested security guard implementation plus a
-  standalone project archive under `snapshots/v1-guard-ready/`. The final
-  baseline health check passed with `14 passed, 0 failed`.
-- **`v2-ui-ready`** — offline local operator dashboard plus a standalone
-  project archive under `snapshots/v2-ui-ready/`.
-
-Inspect the files stored at either milestone with Git:
+You need Docker Desktop with its Linux engine running, `kind`, `kubectl`, the Cilium CLI, Python, and Git Bash. Create the local cluster and deploy the baseline workloads:
 
 ```bash
-git tag --list
-git ls-tree -r --name-only v0-baseline
-git show v0-baseline:sre-lab-tutorial/kind_config.yaml
-git ls-tree -r --name-only v1-guard-ready
-git show v1-guard-ready:security_guard/guard_cli.py
-git ls-tree -r --name-only v2-ui-ready
-git show v2-ui-ready:security_guard/ui_server.py
+export MSYS_NO_PATHCONV=1
+bash ./sre-lab-tutorial/scripts/setup.sh
 ```
 
-## Publish to Georgia Tech GitHub
-
-Create a repository on **`github.gatech.edu`** with the intended Georgia Tech
-visibility, then add its URL as `origin` and push the branch and milestone
-tags. Replace the placeholders with your account and repository name:
+From the repository root, enter the lab directory and run its health check:
 
 ```bash
-git remote add origin https://github.gatech.edu/<GT_USERNAME>/<REPO_NAME>.git
-git push -u origin master
-git push origin v0-baseline v1-guard-ready v2-ui-ready
+cd sre-lab-tutorial
+bash ./scripts/check-lab.sh
 ```
 
-Verify the remote before pushing:
-
-```bash
-git remote -v
-```
-
-Use the Georgia Tech GitHub host only. **Do not add a `github.com` remote or
-push this coursework to public GitHub.**
-
-## Remaining submission deliverables
-
-The assignment also requires deliverables outside this repository:
-
-- Record a shareable walkthrough video using **your own voice**; the
-  assignment says submissions using AI voice-over will be returned ungraded.
-- Make a public Ed Discussion post with a brief explanation of the demo's
-  motivation/goals and links to the Georgia Tech repository and video.
-- Submit the repository, video, and Ed Discussion links in the Canvas text
-  entry. Ensure each link has the visibility required by the assignment.
+With the cluster running in its healthy baseline state, the check should report **14 passed, 0 failed**. Run it again after recovery to verify normal operations have been restored.

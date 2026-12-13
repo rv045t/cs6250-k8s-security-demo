@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>K8s Zero-Trust &amp; Incident Guard</title>
+  <title>Kubernetes Cluster Security &amp; Incident Lab</title>
   <style>
     :root {
       color-scheme: dark;
@@ -35,11 +35,11 @@
 
     button { font: inherit; }
 
-    .shell { width: min(1280px, calc(100% - 40px)); margin: 0 auto; padding: 34px 0 48px; }
-    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 30px; }
-    .eyebrow { margin: 0 0 8px; color: var(--cyan); font-size: .73rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    .shell { width: min(1280px, calc(100% - 40px)); margin: 0 auto; padding: 18px 0 12px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 11px; }
+    .eyebrow { margin: 0 0 5px; color: var(--cyan); font-size: .73rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
     h1 { margin: 0; font-size: clamp(1.6rem, 3vw, 2.25rem); letter-spacing: -.04em; }
-    .subtitle { margin: 9px 0 0; color: var(--muted); font-size: .94rem; }
+    .subtitle { margin: 6px 0 0; color: var(--muted); font-size: .94rem; }
     .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
     .cluster-badge { border: 1px solid var(--border); border-radius: 999px; padding: 9px 13px; background: rgba(17, 24, 39, .82); color: #cbd5e1; font-size: .79rem; white-space: nowrap; }
     .cluster-badge strong { color: var(--cyan); font-weight: 700; }
@@ -49,10 +49,10 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      min-height: 40px;
+      min-height: 38px;
       border: 1px solid #334155;
       border-radius: 9px;
-      padding: 9px 13px;
+      padding: 8px 11px;
       background: #172235;
       color: var(--text);
       font-size: .82rem;
@@ -67,25 +67,43 @@
     .button-primary { border-color: rgba(56, 189, 248, .45); background: rgba(14, 116, 144, .22); color: #bae6fd; }
     .button-safe { border-color: rgba(16, 185, 129, .42); background: rgba(5, 150, 105, .17); color: #a7f3d0; }
     .button-warn { border-color: rgba(245, 158, 11, .38); color: #fde68a; }
-    .button-danger { min-height: 45px; border-color: rgba(239, 68, 68, .55); background: rgba(153, 27, 27, .23); color: #fecaca; }
+    .button-danger { min-height: 40px; border-color: rgba(239, 68, 68, .55); background: rgba(153, 27, 27, .23); color: #fecaca; }
     .button-subtle { background: transparent; }
     .button-icon { font-size: 1rem; line-height: 1; }
 
-    .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 14px; }
+    .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 7px; }
     .section-heading h2 { margin: 0; font-size: 1.03rem; letter-spacing: -.01em; }
     .section-hint { color: var(--muted); font-size: .78rem; }
-    .health-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
+    .section-title-group { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .plane-tag { border: 1px solid var(--border); border-radius: 999px; padding: 3px 6px; color: var(--cyan); font-size: .54rem; font-weight: 800; letter-spacing: .08em; white-space: nowrap; }
+    .plane-cue { color: var(--muted); font-size: .53rem; font-weight: 600; letter-spacing: normal; white-space: nowrap; }
+    .kpi-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 11px; }
+    .kpi-card {
+      min-width: 0;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 11px;
+      background: rgba(17, 24, 39, .82);
+    }
+    .kpi-label { display: block; margin-bottom: 5px; color: var(--muted); font-size: .65rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .kpi-value { display: block; overflow: hidden; color: var(--text); font-size: 1.08rem; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+    .kpi-value.ok { color: var(--emerald); }
+    .kpi-value.warn { color: var(--amber); }
+    .kpi-value.fail { color: var(--red); }
+    .kpi-value.unknown { color: #94a3b8; }
+    .kpi-caption { display: block; overflow: hidden; margin-top: 3px; color: var(--muted); font-size: .56rem; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+    .health-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
     .health-card, .panel {
       border: 1px solid var(--border);
       border-radius: 13px;
       background: linear-gradient(160deg, rgba(17, 24, 39, .98), rgba(15, 23, 42, .94));
       box-shadow: 0 12px 30px rgba(0, 0, 0, .13);
     }
-    .health-card { min-height: 150px; padding: 17px; }
+    .health-card { min-height: 116px; padding: 11px; }
     .health-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
     .health-icon { display: grid; width: 35px; height: 35px; place-items: center; border: 1px solid var(--border); border-radius: 9px; background: #0b1425; color: var(--cyan); font-size: .9rem; font-weight: 800; }
-    .health-card h3 { margin: 14px 0 7px; font-size: .95rem; }
-    .health-message { min-height: 34px; margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
+    .health-card h3 { margin: 8px 0 4px; font-size: .9rem; }
+    .health-message { min-height: 24px; margin: 0; color: var(--muted); font-size: .73rem; line-height: 1.35; }
     .status {
       display: inline-flex;
       align-items: center;
@@ -108,19 +126,22 @@
     .status.running { border-color: rgba(56, 189, 248, .3); color: var(--cyan); }
     .status.unknown { color: #94a3b8; }
 
-    .workspace { display: grid; grid-template-columns: minmax(280px, .84fr) minmax(0, 1.45fr); gap: 16px; margin-top: 21px; align-items: start; }
-    .panel { padding: 19px; }
-    .control-group + .control-group { margin-top: 22px; padding-top: 19px; border-top: 1px solid var(--border); }
-    .control-group h3 { margin: 0 0 11px; color: #cbd5e1; font-size: .77rem; letter-spacing: .1em; text-transform: uppercase; }
-    .button-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .workspace { display: grid; grid-template-columns: minmax(280px, .84fr) minmax(0, 1.45fr); gap: 10px; margin-top: 10px; align-items: start; }
+    .panel { padding: 12px; }
+    .control-group + .control-group { margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .control-group h3 { margin: 0 0 7px; color: #cbd5e1; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
+    .button-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
     .button-grid .button { width: 100%; text-align: center; }
     .button-grid .span-two { grid-column: 1 / -1; }
-    .recovery { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+    .button-grid .incident-button { min-height: 46px; align-items: flex-start; flex-direction: column; gap: 2px; padding: 5px 8px; text-align: left; }
+    .incident-title { display: block; font-size: .69rem; white-space: nowrap; }
+    .incident-description { display: block; color: var(--muted); font-size: .59rem; font-weight: 500; line-height: 1.2; white-space: nowrap; }
+    .recovery { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border); }
     .recovery .button { width: 100%; }
-    .recovery-note { margin: 9px 2px 0; color: var(--muted); font-size: .73rem; line-height: 1.5; }
+    .recovery-note { margin: 6px 2px 0; color: var(--muted); font-size: .68rem; line-height: 1.35; }
 
     .console-panel { min-width: 0; padding: 0; overflow: hidden; }
-    .console-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 17px 19px; border-bottom: 1px solid var(--border); }
+    .console-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border-bottom: 1px solid var(--border); }
     .console-title { display: flex; align-items: center; gap: 10px; }
     .console-title h2 { margin: 0; font-size: .96rem; }
     .console-lights { display: flex; gap: 5px; }
@@ -132,22 +153,22 @@
     .exit-badge { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .73rem; }
     .exit-badge.ok { color: var(--emerald); }
     .exit-badge.fail { color: var(--red); }
-    .console-body { padding: 17px 19px 19px; }
-    .command-label { display: block; margin-bottom: 7px; color: var(--muted); font-size: .68rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
-    .command-line { min-height: 40px; margin: 0 0 15px; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; padding: 11px 12px; background: #080e1a; color: #7dd3fc; font: .76rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
-    .output-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 7px; color: var(--muted); font-size: .68rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .console-body { padding: 10px 12px 12px; }
+    .command-label { display: block; margin-bottom: 5px; color: var(--muted); font-size: .66rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .command-line { min-height: 36px; margin: 0 0 10px; overflow-x: hidden; border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; background: #080e1a; color: #7dd3fc; font: .74rem/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .output-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; color: var(--muted); font-size: .66rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
     .copy-button { min-height: 29px; padding: 5px 9px; font-size: .69rem; letter-spacing: normal; text-transform: none; }
     .output {
-      min-height: 205px;
-      max-height: 430px;
+      min-height: 120px;
+      max-height: 270px;
       margin: 0;
       overflow: auto;
       border: 1px solid var(--border);
       border-radius: 9px;
-      padding: 13px;
+      padding: 11px;
       background: #080e1a;
       color: #cbd5e1;
-      font: .75rem/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font: .73rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
@@ -155,15 +176,16 @@
     .output .warn { color: #fcd34d; }
     .output .fail { color: #fca5a5; }
     .output .diagnosis { color: #7dd3fc; }
-    .run-details { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; color: var(--muted); font-size: .7rem; }
+    .run-details { display: flex; justify-content: space-between; gap: 12px; margin-top: 7px; color: var(--muted); font-size: .68rem; }
     .spinner { display: none; width: 14px; height: 14px; border: 2px solid rgba(56, 189, 248, .25); border-top-color: var(--cyan); border-radius: 50%; animation: spin .7s linear infinite; }
     .is-loading .spinner { display: inline-block; }
     .is-loading .loading-copy { display: inline; }
     .loading-copy { display: none; color: var(--cyan); font-size: .76rem; }
-    .footer-note { margin: 17px 2px 0; color: #64748b; font-size: .72rem; text-align: center; }
+    .footer-note { margin: 8px 2px 0; color: #64748b; font-size: .68rem; text-align: center; }
 
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (max-width: 1000px) {
+      .kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .health-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .workspace { grid-template-columns: minmax(250px, .8fr) minmax(0, 1.2fr); }
     }
@@ -171,6 +193,7 @@
       .shell { width: min(100% - 28px, 600px); padding-top: 22px; }
       .topbar { align-items: flex-start; flex-direction: column; }
       .header-actions { justify-content: flex-start; }
+      .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .workspace { grid-template-columns: 1fr; }
       .section-heading { align-items: flex-start; flex-direction: column; gap: 5px; }
     }
@@ -187,8 +210,8 @@
     <header class="topbar">
       <div>
         <p class="eyebrow">Local SRE Operations</p>
-        <h1>K8s Zero-Trust &amp; Incident Guard</h1>
-        <p class="subtitle">Network posture, fault isolation, and safe baseline recovery.</p>
+        <h1>Kubernetes Cluster Security &amp; Incident Lab</h1>
+        <p class="subtitle">Network state, simulated failure diagnostics, and safe recovery.</p>
       </div>
       <div class="header-actions">
         <span class="cluster-badge"><strong>kind: sre-lab</strong> &nbsp;|&nbsp; CNI: Cilium</span>
@@ -198,9 +221,21 @@
       </div>
     </header>
 
+    <section class="kpi-strip" aria-label="Lab summary" title="Readiness and endpoints reflect the latest complete audit; partial results retain the last observed values." aria-live="polite">
+      <article class="kpi-card"><span class="kpi-label">Nodes Ready</span><strong class="kpi-value unknown" id="kpi-nodes">—</strong></article>
+      <article class="kpi-card"><span class="kpi-label">Apps Ready</span><strong class="kpi-value unknown" id="kpi-apps">—</strong><small class="kpi-caption" id="kpi-app-caption">Application lineup from audit</small></article>
+      <article class="kpi-card"><span class="kpi-label">Endpoints Active</span><strong class="kpi-value unknown" id="kpi-endpoints">—</strong></article>
+      <article class="kpi-card"><span class="kpi-label">Current Policy Status</span><strong class="kpi-value unknown" id="kpi-policy">Awaiting audit</strong></article>
+      <article class="kpi-card"><span class="kpi-label">Last Command Duration</span><strong class="kpi-value unknown" id="kpi-duration">—</strong></article>
+    </section>
+
     <section aria-labelledby="health-heading">
       <div class="section-heading">
-        <h2 id="health-heading">4-Layer Health Status</h2>
+        <div class="section-title-group">
+          <h2 id="health-heading">4-Layer Health Status</h2>
+          <span class="plane-tag" title="Live traffic and enforcement across Cilium, CoreDNS, and sre-lab apps: nginx, redis, redis-client, netshoot">DATA PLANE</span>
+          <span class="plane-cue">Live traffic &amp; enforcement · Cilium · CoreDNS · nginx · redis · redis-client · netshoot</span>
+        </div>
         <span class="section-hint" id="health-summary">Awaiting first audit</span>
       </div>
       <div class="health-grid">
@@ -222,38 +257,53 @@
         <article class="health-card" data-card="policy">
           <div class="health-top"><span class="health-icon" aria-hidden="true">04</span><span class="status unknown" data-status>Pending</span></div>
           <h3>NetworkPolicy &amp; Reachability</h3>
-          <p class="health-message" data-message>Policy posture and allowed/blocked paths will appear here.</p>
+          <p class="health-message" data-message>Access-rule and reachability status will appear here.</p>
         </article>
       </div>
     </section>
 
-    <section class="workspace" aria-label="Guard controls and command output">
+    <section class="workspace" aria-label="Security controls and command output">
       <aside class="panel">
-        <div class="section-heading"><h2>Control Panel</h2><span class="section-hint">Actions run locally</span></div>
+        <div class="section-heading">
+          <div class="section-title-group"><h2>Control Panel</h2><span class="plane-tag">CONTROL PLANE</span></div>
+          <span class="section-hint">Actions run locally</span>
+        </div>
 
         <div class="control-group">
-          <h3>Security Posture</h3>
+          <h3>Access Rules</h3>
           <div class="button-grid">
             <button class="button button-primary" data-action="audit" type="button">Run Audit</button>
-            <button class="button button-safe" data-action="zero-trust" type="button">Apply Zero-Trust</button>
-            <button class="button button-warn span-two" data-action="zero-trust-clean" type="button">Clean Zero-Trust</button>
+            <button class="button button-safe" data-action="apply-rules" type="button">Apply Access Rules</button>
+            <button class="button button-warn span-two" data-action="clear-rules" type="button">Clear Access Rules</button>
           </div>
         </div>
 
         <div class="control-group">
-          <h3>Incident Drills</h3>
+          <h3>Incident Diagnostics</h3>
           <div class="button-grid">
-            <button class="button" data-action="incident-1" type="button">Incident 1 · Service Port</button>
-            <button class="button" data-action="incident-2" type="button">Incident 2 · Redis Policy Block</button>
-            <button class="button" data-action="incident-3" type="button">Incident 3 · Bad Image Rollout</button>
-            <button class="button" data-action="incident-4" type="button">Incident 4 · DNS Config</button>
-            <button class="button button-subtle span-two" data-action="drill-all" type="button">Drill All Incidents</button>
+            <button class="button incident-button" data-action="incident-1" type="button" aria-label="Incident 1 - Service Port. Points nginx switchboard to the wrong port so web requests fail.">
+              <span class="incident-title">Incident 1 - Service Port</span>
+              <span class="incident-description" title="Points nginx switchboard to the wrong port so web requests fail.">Misroutes nginx web requests.</span>
+            </button>
+            <button class="button incident-button" data-action="incident-2" type="button" aria-label="Incident 2 - Redis Policy Block. Blocks redis-client from reaching the redis database via policy.">
+              <span class="incident-title">Incident 2 - Redis Policy Block</span>
+              <span class="incident-description" title="Blocks redis-client from reaching the redis database via policy.">Policy blocks redis-client from Redis.</span>
+            </button>
+            <button class="button incident-button" data-action="incident-3" type="button" aria-label="Incident 3 - Bad Image Rollout. Deploys an invalid container image so new nginx pods fail to start.">
+              <span class="incident-title">Incident 3 - Bad Image Rollout</span>
+              <span class="incident-description" title="Deploys an invalid container image so new nginx pods fail to start.">Invalid image blocks new nginx pods.</span>
+            </button>
+            <button class="button incident-button" data-action="incident-4" type="button" aria-label="Incident 4 - DNS Config. Breaks pod DNS lookup settings so service names fail to resolve.">
+              <span class="incident-title">Incident 4 - DNS Config</span>
+              <span class="incident-description" title="Breaks pod DNS lookup settings so service names fail to resolve.">Broken pod DNS blocks service lookup.</span>
+            </button>
+            <button class="button button-subtle span-two" data-action="drill-all" type="button">Run All Diagnostics</button>
           </div>
         </div>
 
         <div class="recovery">
-          <button class="button button-danger" data-action="remediate" type="button">Remediate &amp; Restore Baseline</button>
-          <p class="recovery-note">Drills intentionally leave faults active. Run remediation before returning to the clean baseline.</p>
+          <button class="button button-danger" data-action="remediate" type="button">Run Recovery &amp; Restore Normal Operations</button>
+          <p class="recovery-note">Diagnostic drills leave simulated failures active. Run the recovery step to restore normal operations.</p>
         </div>
       </aside>
 
@@ -261,7 +311,7 @@
         <div class="console-heading">
           <div class="console-title">
             <span class="console-lights" aria-hidden="true"><i></i><i></i><i></i></span>
-            <h2 id="console-heading">Live Command &amp; Diagnostic Console</h2>
+            <h2 id="console-heading">Command Console</h2>
           </div>
           <div class="console-meta">
             <span class="spinner" aria-label="Command running"></span>
@@ -273,15 +323,15 @@
           <span class="command-label">Executed CLI command</span>
           <pre class="command-line" id="command-line">Ready — run an audit or choose a control.</pre>
           <div class="output-label">
-            <span>Stdout / stderr</span>
+            <span>Output / Error</span>
             <button class="button copy-button" id="copy-output" type="button">Copy Output</button>
           </div>
           <pre class="output" id="output" aria-live="polite">Local command output will be displayed here.</pre>
-          <div class="run-details"><span id="duration">Duration: —</span><span id="server-state">Connecting to local guard server…</span></div>
+          <div class="run-details"><span id="duration">Duration: —</span><span id="server-state">Connecting to local security server…</span></div>
         </div>
       </section>
     </section>
-    <p class="footer-note">Local-only dashboard · Commands are delegated to guard_cli.py · No external assets or services</p>
+    <p class="footer-note">Local-only dashboard · Commands are delegated to cluster_security.py · No external assets or services</p>
   </main>
 
   <script>
@@ -294,6 +344,12 @@
       const serverState = document.getElementById("server-state");
       const healthSummary = document.getElementById("health-summary");
       const copyButton = document.getElementById("copy-output");
+      const kpiNodes = document.getElementById("kpi-nodes");
+      const kpiApps = document.getElementById("kpi-apps");
+      const kpiAppCaption = document.getElementById("kpi-app-caption");
+      const kpiEndpoints = document.getElementById("kpi-endpoints");
+      const kpiPolicy = document.getElementById("kpi-policy");
+      const kpiDuration = document.getElementById("kpi-duration");
       let busy = false;
       let lastOutput = "";
 
@@ -301,14 +357,14 @@
         cluster: /nodes:|pods:|\[DIAGNOSIS\]\[DEPLOYMENT\/IMAGE\]/i,
         dns: /CoreDNS resolves|\[DIAGNOSIS\]\[DNS\]|DNS allowed/i,
         services: /Service (nginx|redis) has|\[DIAGNOSIS\]\[SERVICE\]/i,
-        policy: /TCP |NetworkPolicy|zero-trust|segmented|unsegmented|\[DIAGNOSIS\]\[NETWORKPOLICY\]/i
+        policy: /TCP |NetworkPolicy|access rules|Policy state:|segmented|unsegmented|\[DIAGNOSIS\]\[NETWORKPOLICY\]/i
       };
 
       function setCard(key, state, message) {
         const card = document.querySelector(`[data-card="${key}"]`);
         const badge = card.querySelector("[data-status]");
         badge.className = `status ${state}`;
-        badge.textContent = state === "ok" ? "Healthy" : state === "warn" ? "Drift" : state === "fail" ? "Issue" : "Pending";
+        badge.textContent = state === "ok" ? "Healthy" : state === "warn" ? "Out of Sync" : state === "fail" ? "Issue" : "Pending";
         card.querySelector("[data-message]").textContent = message;
       }
 
@@ -319,27 +375,109 @@
         return null;
       }
 
-      function updateCards(text, action) {
+      function setKpi(element, value, state = "") {
+        element.textContent = value;
+        element.className = `kpi-value${state ? ` ${state}` : ""}`;
+      }
+
+      function updateKpis(text, result) {
+        const nodes = text.match(/nodes:\s*(\d+)\s*\/\s*(\d+)\s+Ready/i);
+        const apps = text.match(/apps:\s*(\d+)\s*\/\s*(\d+)\s+Running and Ready/i);
+        if (nodes) setKpi(kpiNodes, `${nodes[1]}/${nodes[2]}`, "ok");
+        if (apps) {
+          setKpi(kpiApps, `${apps[1]}/${apps[2]}`, apps[1] === apps[2] ? "ok" : "warn");
+          const caption = text.match(
+            /apps:\s*\d+\s*\/\s*\d+\s+Running and Ready;\s*([^;\r\n]+)/i
+          );
+          if (caption) kpiAppCaption.textContent = caption[1];
+        }
+
+        const endpointCounts = new Map();
+        for (const line of text.split(/\r?\n/)) {
+          const active = line.match(/Service\s+([\w.-]+)\s+has\s+(\d+)\s+endpoint\(s\)/i);
+          const empty = line.match(/Service\s+([\w.-]+)\s+has no ready endpoints/i);
+          if (active) endpointCounts.set(active[1], Number(active[2]));
+          else if (empty) endpointCounts.set(empty[1], 0);
+        }
+        if (nodes && apps && endpointCounts.size && /Summary:/i.test(text)) {
+          const total = Array.from(endpointCounts.values()).reduce((sum, count) => sum + count, 0);
+          setKpi(kpiEndpoints, String(total), total ? "ok" : "warn");
+        }
+
+        const policyLine = text.split(/\r?\n/).find((line) => /Policy state:/i.test(line));
+        if (policyLine) {
+          const policyState = policyLine.replace(/^.*Policy state:\s*/i, "").toLowerCase();
+          if (policyState.includes("active and enforced")) {
+            setKpi(kpiPolicy, "Access Rules Enabled", "ok");
+          } else if (policyState.includes("access rules disabled")) {
+            setKpi(kpiPolicy, "Access Rules Disabled", "warn");
+          } else if (policyState.includes("policy incident active")) {
+            setKpi(kpiPolicy, "Policy Incident Active", "warn");
+          } else {
+            setKpi(kpiPolicy, "Partial / Out of Sync", "warn");
+          }
+        }
+
+        if (Number.isFinite(result.duration_ms) && result.duration_ms >= 0) {
+          setKpi(kpiDuration, `${(result.duration_ms / 1000).toFixed(2)}s`);
+        }
+      }
+
+      function updateCards(text) {
         const lines = text.split(/\r?\n/).filter(Boolean);
         for (const [key, matcher] of Object.entries(cardMatchers)) {
           const matches = lines.filter((line) => matcher.test(line));
           if (!matches.length) continue;
 
           let state = lineState(matches);
-          if (key === "policy" && matches.some((line) => /TCP blocked:/i.test(line)) && !matches.some((line) => /^\[FAIL\]/.test(line))) {
-            state = "ok";
+          if (key === "policy") {
+            const policyLine = matches.find((line) => /Policy state:/i.test(line));
+            const blockedPaths = matches.filter((line) => /^\[PASS\].*TCP blocked:/i.test(line)).length;
+            if (policyLine && /active and enforced/i.test(policyLine)) {
+              setCard(
+                key,
+                "ok",
+                blockedPaths
+                  ? `Access rules enforced; ${blockedPaths} unlisted path(s) blocked.`
+                  : "Access rules are active and enforced."
+              );
+              continue;
+            }
+            if (policyLine && /access rules disabled/i.test(policyLine)) {
+              setCard(key, "warn", "Access rules are disabled; namespace traffic is open.");
+              continue;
+            }
+            if (policyLine && /policy incident active/i.test(policyLine)) {
+              const missingRules = matches.some((line) => /Missing access rules:/i.test(line));
+              setCard(
+                key,
+                "warn",
+                missingRules
+                  ? "Policy incident active; access rules missing—see console."
+                  : "Policy incident active; extra rules—see console."
+              );
+              continue;
+            }
+            if (policyLine) {
+              setCard(key, "warn", "Access rules are out of sync; see the console for details.");
+              continue;
+            }
+            if (matches.some((line) => /\[DIAGNOSIS\]\[NETWORKPOLICY\]/i.test(line))) {
+              setCard(key, "fail", "Incident diagnosis indicates a NetworkPolicy issue; see the console.");
+              continue;
+            }
+            if (matches.some((line) => /TCP (allowed|blocked):/i.test(line))) {
+              setCard(key, state || "ok", "Reachability results are available in the console.");
+              continue;
+            }
           }
-          if (!state && action === "zero-trust-clean" && key === "policy") state = "warn";
           if (!state) continue;
           setCard(key, state, matches.slice(-2).join(" · ").replace(/^\[[A-Z/]+\]\s*/, ""));
         }
 
-        if (action === "zero-trust-clean" && !lines.some((line) => /NetworkPolicy|TCP /i.test(line))) {
-          setCard("policy", "warn", "Guard policies cleaned; namespace is back to the open starter posture. Run an audit to confirm.");
-        }
         const failures = lines.filter((line) => /^\[FAIL\]|\[DIAGNOSIS\]/i.test(line)).length;
         const warnings = lines.filter((line) => /^\[WARN\]/i.test(line)).length;
-        healthSummary.textContent = failures ? `${failures} fault indication(s)` : warnings ? `${warnings} posture warning(s)` : "Latest command parsed";
+        healthSummary.textContent = failures ? `${failures} simulated failure indication(s)` : warnings ? `${warnings} state warning(s)` : "Latest command parsed";
       }
 
       function renderOutput(text) {
@@ -377,7 +515,7 @@
           if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
 
           commandLine.textContent = result.command_display;
-          const combined = [result.stdout, result.stderr ? `STDERR:\n${result.stderr}` : ""].filter(Boolean).join("\n");
+          const combined = [result.stdout, result.stderr ? `Error:\n${result.stderr}` : ""].filter(Boolean).join("\n");
           lastOutput = combined || "(command completed without output)";
           renderOutput(lastOutput);
           exitCode.textContent = `Exit ${result.exit_code}`;
@@ -385,7 +523,9 @@
           const elapsed = result.duration_ms ?? Math.round(performance.now() - startedAt);
           duration.textContent = `Duration: ${(elapsed / 1000).toFixed(2)}s`;
           serverState.textContent = result.exit_code === 0 ? "Command completed" : "Command reported an error";
-          updateCards(result.stdout || result.stderr || "", action);
+          const commandOutput = [result.stdout, result.stderr].filter(Boolean).join("\n");
+          updateKpis(commandOutput, result);
+          updateCards(commandOutput);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           lastOutput = `UI server error: ${message}`;
@@ -393,7 +533,7 @@
           exitCode.textContent = "Request failed";
           exitCode.classList.add("fail");
           duration.textContent = `Duration: ${((performance.now() - startedAt) / 1000).toFixed(2)}s`;
-          serverState.textContent = "Could not reach the local guard server";
+          serverState.textContent = "Could not reach the local security server";
         } finally {
           busy = false;
           document.body.classList.remove("is-loading");
