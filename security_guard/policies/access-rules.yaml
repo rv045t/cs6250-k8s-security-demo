@@ -1,3 +1,12 @@
+# Access-rule inventory for the sre-lab namespace:
+# - sg-default-deny
+# - sg-allow-dns-egress
+# - sg-allow-netshoot-nginx-egress
+# - sg-allow-netshoot-nginx-ingress
+# - sg-allow-redis-client-egress
+# - sg-allow-redis-client-ingress
+
+# Block all traffic by default so Pods communicate only through approved rules.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -11,6 +20,7 @@ spec:
     - Ingress
     - Egress
 ---
+# Allow DNS requests to CoreDNS so Pods can resolve Kubernetes service names.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -36,6 +46,7 @@ spec:
         - protocol: TCP
           port: 53
 ---
+# Let netshoot send TCP port 80 traffic to Nginx so it can test the web service.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -58,6 +69,7 @@ spec:
         - protocol: TCP
           port: 80
 ---
+# Let Nginx receive TCP port 80 traffic from netshoot so its web checks can reach it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -80,6 +92,7 @@ spec:
         - protocol: TCP
           port: 80
 ---
+# Let redis-client send TCP port 6379 traffic to Redis so it can check the database.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -102,6 +115,7 @@ spec:
         - protocol: TCP
           port: 6379
 ---
+# Let Redis receive TCP port 6379 traffic from redis-client so database requests work.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
